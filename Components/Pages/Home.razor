@@ -1,25 +1,129 @@
 ﻿@using Microsoft.Extensions.Logging
 @using System.Text.Json
 @inject ILogger<Home> Logger
+@inject IJSRuntime JS
 
 @page "/"
 
 @using System.Timers
 
-<h1>Track Stopwatch</h1>
+<style>
+    .home-container {
+        min-height: 60vh;
+        /* add safe-area insets for devices with notches or on-screen buttons */
+        padding: calc(1rem + env(safe-area-inset-top, 0px)) 2rem calc(1rem + env(safe-area-inset-bottom, 0px)) 2rem;
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+        color: #e6eef8;
+        font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+    }
+    .card {
+        background: rgba(255,255,255,0.04);
+        border-radius: 1px;
+        padding: 1.0rem;
+        width: 100%;
+        max-width: 900px;
+        font-size: 0.95rem;
+        box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+        backdrop-filter: blur(6px);
+    }
+    .title {
+        margin: 0 0 1rem 0;
+        color: #fff;
+        font-size: 1.35rem;
+        letter-spacing: 0.6px;
+    }
+    /* Overall and current lap headers/times - smaller for compact view */
+    .card h2 {
+        font-size: 1.05rem;
+        margin: 0 0 0.35rem 0;
+        font-weight: 700;
+        color: #f1fbff;
+    }
+    .card h3 {
+        font-size: 0.95rem;
+        margin: 0 0 0.25rem 0;
+        font-weight: 600;
+        color: #e9f8ff;
+    }
+    label { display: inline-block; width: 110px; font-weight: 600; }
+    .input, select {
+        padding: 0.35rem 0.5rem;
+        font-size: 0.95rem;
+        border-radius: 6px;
+        border: 1px solid rgba(255,255,255,0.08);
+        background: rgba(255,255,255,0.02);
+        color: #e6eef8;
+        outline: none;
+    }
+    .btn {
+        padding: 0.35rem 0.6rem;
+        margin-left: 0.5rem;
+        border-radius: 6px;
+        border: none;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.95rem;
+    }
+    .btn.primary {
+        background: linear-gradient(90deg,#06b6d4,#0ea5a3);
+        color: #022; 
+    }
+    .btn.secondary {
+        background: rgba(255,255,255,0.06);
+        color: #e6eef8;
+        border: 1px solid rgba(255,255,255,0.04);
+    }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.45rem; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 0.35rem 0.5rem; }
+    thead th { color: #cfeef8; font-weight: 700; }
+    .laps-container { max-height: 240px; overflow-y: auto; }
+    .laps-table thead th {
+        position: sticky;
+        top: 0;
+        background: linear-gradient(180deg, rgba(15,23,42,0.98), rgba(30,41,59,0.98));
+        color: #e6eef8;
+        z-index: 5;
+        border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    /* Narrow column sizes for tighter display */
+    .laps-table td:nth-child(1), .laps-table th:nth-child(1) { width: 100px; max-width:500px; }
+    .laps-table td:nth-child(2), .laps-table th:nth-child(2) { width: 100px; max-width:500px; }
+    .laps-table td:nth-child(3), .laps-table th:nth-child(3) { width: 100px; max-width:500px; }
 
-<div style="margin-bottom:1em;">
+    /* Responsive: tighten further on small screens */
+    @@media (max-width: 480px) {
+        .card { padding: 1rem; }
+        .title { font-size: 1.25rem; }
+        label { width: 90px; font-size: 0.75rem; }
+        .input, select { padding: 0.3rem 0.4rem; font-size: 0.75rem; }
+        .btn { padding: 0.3rem 0.5rem; font-size: 0.75rem; }
+        .laps-container { max-height: 260px; }
+        .laps-table td, .laps-table th { padding: 0.25rem 0.4rem; font-size: 0.8rem; }
+        .laps-table td:nth-child(2), .laps-table th:nth-child(2) { width: 100px; max-width:500px; }
+        .laps-table td:nth-child(3), .laps-table th:nth-child(3) { width: 100px; max-width:500px; }
+    }
+</style>
+
+<div class="home-container">
+    <div class="card">
+        <h1 class="title">Track Stopwatch</h1>
+
+        <div style="margin-bottom:1em;">
     <label>Track Distance:</label>
-    <input type="number" min="0.01" step="0.01" @bind="TrackDistance" style="width:80px;" />
-    <select @bind="DistanceUnit">
+    <input type="number" min="0.01" step="0.01" @bind="TrackDistance" class="input" style="width:80px;" />
+    <select @bind="DistanceUnit" class="input">
         <option value="Miles">Miles</option>
         <option value="Kilometers">Kilometers</option>
     </select>
 </div>
 <div style="margin-bottom:1em;">
     <label>Track Name:</label>
-    <input type="text" @bind="TrackName" style="width:200px;" />
-    <button @onclick="LookupTrackLength" disabled="@string.IsNullOrWhiteSpace(TrackName)">Lookup</button>
+    <input type="text" @bind="TrackName" @bind:event="oninput" class="input" style="width:200px;" />
+    <button class="btn secondary" @onclick="LookupTrackLength" disabled="@string.IsNullOrEmpty(TrackName)">Lookup</button>
     @if (!string.IsNullOrEmpty(LookupMessage))
     {
         <span style="margin-left:1em;">@LookupMessage</span>
@@ -34,29 +138,30 @@
     }
     @if (!IsRunning && !HasStarted)
     {
-        <button @onclick="Start">Start</button>
+        <button class="btn primary" @onclick="Start">Start</button>
     }
     else if (IsRunning)
     {
-        <button @onclick="Lap">Lap</button>
-        <button @onclick="Stop">Stop</button>
+        <button class="btn secondary" @onclick="Lap">Lap</button>
+        <button class="btn secondary" @onclick="Stop">Stop</button>
     }
     else if (!IsRunning && HasStarted)
     {
-        <button @onclick="Reset">Reset</button>
-        <button @onclick="Resume">Resume</button>
+        <button class="btn secondary" @onclick="Reset">Reset</button>
+        <button class="btn primary" @onclick="Resume">Resume</button>
     }
 </div>
 
 @if (Laps.Count > 0)
 {
     <h3>Laps</h3>
-    <table>
+    <div @ref="lapsContainer" class="laps-container">
+    <table class="laps-table">
         <thead>
             <tr>
                 <th style="padding: 0.5em 1em;">Lap</th>
                 <th style="padding: 0.5em 1em; min-width: 100px;">Time</th>
-                <th style="padding: 0.5em 1em; min-width: 140px;">Avg Speed<br />(@DistanceUnit per hour)</th>
+                <th style="padding: 0.5em 1em; min-width: 140px;">Avg Speed<br />(@SpeedUnit)</th>
             </tr>
         </thead>
         <tbody>
@@ -70,11 +175,23 @@
             }
         </tbody>
     </table>
+    </div>
 }
+
+    </div>
+</div>
 
 @code {
     double TrackDistance { get; set; } = 1.0;
     string DistanceUnit { get; set; } = "Miles";
+
+    string SpeedUnit
+    {
+        get
+        {
+            return DistanceUnit?.Equals("Miles", StringComparison.OrdinalIgnoreCase) == true ? "mph" : "kph";
+        }
+    }
 
     TimeSpan ElapsedTime { get; set; } = TimeSpan.Zero;
     List<TimeSpan> Laps { get; set; } = new();
@@ -235,11 +352,13 @@
         var lapTime = ElapsedTime - LastLapTime;
         Laps.Add(lapTime);
         LastLapTime = ElapsedTime;
+        _shouldScrollToBottom = true;
     }
 
     void Stop()
     {
         IsRunning = false;
+        Lap();
         Timer?.Stop();
     }
 
@@ -270,7 +389,7 @@
         if (lapTime.TotalHours == 0 || TrackDistance <= 0)
             return "-";
         double speed = TrackDistance / lapTime.TotalHours;
-        return speed.ToString("0.00");
+        return $"{speed:0.00} {SpeedUnit}";
     }
 
     protected override void OnInitialized()
@@ -281,5 +400,26 @@
     public void Dispose()
     {
         Timer?.Dispose();
+    }
+
+    ElementReference lapsContainer;
+    bool _shouldScrollToBottom = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_shouldScrollToBottom)
+        {
+            _shouldScrollToBottom = false;
+            try
+            {
+                await JS.InvokeVoidAsync("scrollToBottom", lapsContainer);
+            }
+            catch
+            {
+                // ignore JS errors
+            }
+        }
+
+        await base.OnAfterRenderAsync(firstRender);
     }
 }
