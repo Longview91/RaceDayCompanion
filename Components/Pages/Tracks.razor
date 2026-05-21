@@ -1,0 +1,69 @@
+@page "/tracks"
+@using System.Text.Json
+@using Microsoft.Extensions.Logging
+@inject ILogger<Tracks> Logger
+@inject NavigationManager NavigationManager
+
+<h1>Track List</h1>
+
+<div style="margin-bottom:0.5rem;">
+    <input placeholder="Filter tracks..." @bind="Filter" @bind:event="oninput" style="width:100%; padding:0.5rem; border-radius:6px; border:1px solid #ccc;" />
+</div>
+
+<div style="max-height:60vh; overflow-y:auto;">
+    <ul style="list-style:none; padding:0; margin:0;">
+        @foreach (var t in FilteredTracks)
+        {
+            <li style="padding:0.5rem 0; border-bottom:1px solid rgba(0,0,0,0.05);">
+                <button style="width:100%; text-align:left; background:transparent; border:none; padding:0; cursor:pointer;" @onclick="() => SelectTrack(t)">
+                    <div style="font-weight:600;">@t.Name</div>
+                    <div style="font-size:0.9rem; color:#666;">@t.Length @t.Unit</div>
+                </button>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    record TrackJson(string Name, double Length, string Unit);
+
+    List<TrackJson> TrackList = new();
+    string Filter { get; set; } = "";
+
+    IEnumerable<TrackJson> FilteredTracks => string.IsNullOrWhiteSpace(Filter)
+        ? TrackList
+        : TrackList.Where(t => t.Name.Contains(Filter, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTracksAsync();
+    }
+
+    async Task LoadTracksAsync()
+    {
+        try
+        {
+            using var stream = await FileSystem.OpenAppPackageFileAsync("trackdata.json");
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var list = await JsonSerializer.DeserializeAsync<List<TrackInfo>>(stream, options);
+
+            if (list != null)
+            {
+                TrackList = list
+                    .Select(t => new TrackJson(t.Name, t.Length, t.Unit))
+                    .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load tracks");
+        }
+    }
+
+    void SelectTrack(TrackJson t)
+    {
+        var url = $"/?trackName={Uri.EscapeDataString(t.Name)}&trackDistance={t.Length}&unit={Uri.EscapeDataString(t.Unit)}";
+        NavigationManager.NavigateTo(url);
+    }
+}

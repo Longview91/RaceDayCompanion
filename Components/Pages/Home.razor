@@ -2,6 +2,8 @@
 @using System.Text.Json
 @inject ILogger<Home> Logger
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
+@using Microsoft.AspNetCore.WebUtilities
 
 @page "/"
 
@@ -124,6 +126,7 @@
     <label>Track Name:</label>
     <input type="text" @bind="TrackName" @bind:event="oninput" class="input" style="width:200px;" />
     <button class="btn secondary" @onclick="LookupTrackLength" disabled="@string.IsNullOrEmpty(TrackName)">Lookup</button>
+    <button class="btn secondary" @onclick="Browse"style="margin-left:0.25rem;">Browse</button>
     @if (!string.IsNullOrEmpty(LookupMessage))
     {
         <span style="margin-left:1em;">@LookupMessage</span>
@@ -328,12 +331,24 @@
         }
     }
 
+    async Task Browse()
+    {
+        try
+        {
+            Navigation.NavigateTo("/tracks");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to navigate to {Url}", "/tracks");
+        }
+    }
+
     void Start()
     {
         HasStarted = true;
         IsRunning = true;
         StartTime = DateTime.Now - ElapsedTime;
-        Timer = new System.Timers.Timer(100);
+        Timer = new System.Timers.Timer(10);
         Timer.Elapsed += OnTimerElapsed;
         Timer.Start();
     }
@@ -395,6 +410,43 @@
     protected override void OnInitialized()
     {
         base.OnInitialized();
+        TryLoadFromQuery();
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        TryLoadFromQuery();
+    }
+
+    void TryLoadFromQuery()
+    {
+        try
+        {
+            var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+            if (!string.IsNullOrEmpty(uri.Query))
+            {
+                var queries = QueryHelpers.ParseQuery(uri.Query);
+                if (queries.TryGetValue("trackName", out var tn))
+                {
+                    TrackName = tn.ToString();
+                }
+                if (queries.TryGetValue("trackDistance", out var td) && double.TryParse(td, out var d))
+                {
+                    TrackDistance = d;
+                }
+                if (queries.TryGetValue("unit", out var u))
+                {
+                    DistanceUnit = u.ToString();
+                }
+
+                if (!string.IsNullOrEmpty(TrackName))
+                {
+                    LookupMessage = $"Loaded: {TrackName} ({TrackDistance} {DistanceUnit})";
+                }
+            }
+        }
+        catch { }
     }
 
     public void Dispose()
