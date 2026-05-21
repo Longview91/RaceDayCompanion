@@ -23,6 +23,21 @@
         <a class="dismiss">🗙</a>
     </div>
 
+    <script>
+        window.scrollToBottom = (el) => {
+            try {
+                if (!el) return;
+                // For Blazor, the element may be a .NET reference; ensure we have DOM element
+                const node = el instanceof Element ? el : document.querySelector('[data-blazor-elem="' + el.id + '"]') || el;
+                if (node && node.scrollHeight !== undefined) {
+                    node.scrollTop = node.scrollHeight;
+                }
+            }
+            catch (e) {
+                console.debug('scrollToBottom failed', e);
+            }
+        };
+    </script>
     <script src="_framework/blazor.webview.js" autostart="false"></script>
 
 </body>
